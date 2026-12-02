@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## NutriGo Architecture Rules
+
+- Keep all authenticated user screens under `src/routes/_authenticated/` (gated by `src/routes/_authenticated/route.tsx` with `ssr: false`) so SSR never redirect-loops on browser-stored auth sessions.
+- Route all AI vision calls through authenticated `createServerFn` handlers in `src/lib/nutrition.functions.ts` and all streaming AI chat through `src/routes/api/nutrition-chat.ts` using `@lovable.dev/ai-gateway` `streamResponse`, never calling the gateway from browser code.
+- Persist user preferences (`profiles`), saved AI meal plans (`meal_plans`), and confirmed scans (`scanned_meals`) in Lovable Cloud with owner-scoped RLS policies.
