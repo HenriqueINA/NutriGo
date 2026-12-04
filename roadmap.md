@@ -6,4 +6,4 @@
 - [x] Criar ecrãs de Scanner (`/scanner`) e Assistente IA (`/assistente`)
 - [x] Criar ecrãs de Planos (`/planos`) e Definições (`/definicoes`)
 - [x] Adaptar design system, página inicial (`/`), barra inferior flutuante e anel calórico/macros do Scanner à imagem de referência móvel
-- [ ] Executar testes unitários, verificar build sem erros e validar a app no navegador móvel
+- [x] Executar testes unitários, verificar build sem erros e validar a app no navegador móvel

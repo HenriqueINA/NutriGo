@@ -79,9 +79,9 @@ function SegmentedCalorieRing({ consumed, target }: { consumed: number; target: 
   const radius = 84;
   const cx = 110;
   const cy = 110;
-  const startAngle = 140;
+  const startAngle = 230;
   const sweepTotal = 260;
-  const gapDeg = 6;
+  const gapDeg = 10;
   const segDeg = (sweepTotal - gapDeg * (segments - 1)) / segments;
 
   function polarToCartesian(angleDeg: number) {
@@ -511,7 +511,7 @@ function ScannerPage() {
                   <button
                     type="button"
                     onClick={() => toggleIngredient(item.id)}
-                    className="flex flex-1 items-center gap-3 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     <span
                       className={`flex size-5 shrink-0 items-center justify-center rounded-md border ${
@@ -523,8 +523,8 @@ function ScannerPage() {
                       {item.confirmed && <Check className="size-3.5" />}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{item.name}</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="break-words text-sm font-semibold leading-snug">{item.name}</p>
+                      <p className="break-words text-xs text-muted-foreground">
                         {item.portion}
                         {item.calories > 0
                           ? ` · ${Math.round(item.calories)} kcal · P ${Math.round(item.protein_g)}g · H ${Math.round(item.carbs_g)}g · G ${Math.round(item.fat_g)}g`
@@ -536,7 +536,7 @@ function ScannerPage() {
                     type="button"
                     onClick={() => removeIngredient(item.id)}
                     aria-label={`Remover ${item.name}`}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 className="size-4" />
                   </button>
