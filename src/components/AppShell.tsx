@@ -10,7 +10,7 @@ interface AppShellProps {
 
 const NAV_ITEMS = [
   { to: "/scanner" as const, label: "Escanear", icon: ScanLine, featured: true },
-  { to: "/assistente" as const, label: "Assistente IA", icon: Sparkles },
+  { to: "/assistente" as const, label: "Assistente", icon: Sparkles, featured: false },
   { to: "/planos" as const, label: "Planos", icon: Bookmark, featured: false },
   { to: "/definicoes" as const, label: "Conta", icon: User, featured: false },
 ];
@@ -85,7 +85,7 @@ export function AppShell({ username, children }: AppShellProps) {
           </Link>
         </header>
 
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-5 pb-24 md:px-8 md:py-8">
+        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-5 pb-28 md:px-8 md:py-8">
           {children}
         </main>
 

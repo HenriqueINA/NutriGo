@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { GatewayError, streamResponse } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Json } from "@/integrations/supabase/types";
+import type { Json, TablesUpdate } from "@/integrations/supabase/types";
 
 export interface UserProfile {
   id: string;
@@ -126,13 +126,13 @@ export const updateProfile = createServerFn({ method: "POST" })
   .inputValidator((data) => updateProfileSchema.parse(data))
   .handler(async ({ data, context }): Promise<UserProfile> => {
     const { supabase, userId } = context;
-    const patch: Record<string, unknown> = {};
-    if (data.username !== undefined) patch["username"] = data.username;
-    if (data.theme !== undefined) patch["theme"] = data.theme;
-    if (data.nutrition_goal !== undefined) patch["nutrition_goal"] = data.nutrition_goal;
-    if (data.dietary_notes !== undefined) patch["dietary_notes"] = data.dietary_notes;
+    const patch: TablesUpdate<"profiles"> = {};
+    if (data.username !== undefined) patch.username = data.username;
+    if (data.theme !== undefined) patch.theme = data.theme;
+    if (data.nutrition_goal !== undefined) patch.nutrition_goal = data.nutrition_goal;
+    if (data.dietary_notes !== undefined) patch.dietary_notes = data.dietary_notes;
     if (data.daily_calorie_target !== undefined) {
-      patch["daily_calorie_target"] = data.daily_calorie_target;
+      patch.daily_calorie_target = data.daily_calorie_target;
     }
 
     const { data: updated, error } = await supabase
@@ -284,7 +284,7 @@ export const saveScannedMeal = createServerFn({ method: "POST" })
       .insert({
         user_id: userId,
         meal_name: data.meal_name,
-        ingredients: data.ingredients as unknown as Json,
+        ingredients: data.ingredients as unknown as NonNullable<Json>,
         total_calories: data.total_calories,
         confirmed: true,
         notes: data.notes,
