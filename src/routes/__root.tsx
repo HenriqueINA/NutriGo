@@ -81,13 +81,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "NutriGo — Nutrição inteligente com IA" },
+      { title: "NutriGo" },
       {
         name: "description",
         content:
           "Escaneie o seu prato com a câmara, confirme os ingredientes com IA e crie planos alimentares personalizados na NutriGo.",
       },
-      { property: "og:title", content: "NutriGo — Nutrição inteligente com IA" },
+      { property: "og:title", content: "NutriGo" },
       {
         property: "og:description",
         content:

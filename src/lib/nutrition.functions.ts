@@ -48,15 +48,17 @@ export interface ScannedMealDTO {
   created_at: string;
 }
 
-function isAnthropicError(error: unknown): error is { status: number } {
-  return error instanceof Error && error.name === "AnthropicError";
+function isGeminiError(error: unknown): error is Error & { status: number } {
+  return (
+    error instanceof Error &&
+    error.name === "GeminiError" &&
+    "status" in error &&
+    typeof error.status === "number"
+  );
 }
 
-function mapGatewayErrorMessage(error: unknown): string {
-  if (isAnthropicError(error)) {
-    if (error.status === 402) {
-      return "Créditos de IA esgotados. Tente novamente depois de reforçar o saldo.";
-    }
+function mapGeminiErrorMessage(error: unknown): string {
+  if (isGeminiError(error)) {
     if (error.status === 429) {
       return "O serviço de IA está momentaneamente ocupado. Aguarde alguns segundos e tente de novo.";
     }
@@ -126,7 +128,7 @@ const updateProfileSchema = z.object({
 
 export const updateProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => updateProfileSchema.parse(data))
+  .validator((data) => updateProfileSchema.parse(data))
   .handler(async ({ data, context }): Promise<UserProfile> => {
     const { supabase, userId } = context;
     const patch: TablesUpdate<"profiles"> = {};
@@ -186,19 +188,20 @@ const mealAnalysisOutputSchema = z.object({
   ),
 });
 
+type MealAnalysisResponse = { result: MealAnalysisResult | null; error: string | null };
+
 export const analyzeMealPhoto = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => analyzePhotoSchema.parse(data))
-  .handler(async ({ data }): Promise<{ result: MealAnalysisResult | null; error: string | null }> => {
+  .validator((data) => analyzePhotoSchema.parse(data))
+  .handler(async ({ data }): Promise<MealAnalysisResponse> => {
     try {
-      const { analyzeImageStructured } = await import("@/lib/anthropic.server");
+      const { analyzeImageStructured } = await import("@/lib/gemini.server");
       const raw = await analyzeImageStructured({
         system:
           "És um nutricionista experiente que escreve sempre em português europeu (PT-PT). Analisa a fotografia do prato enviada pelo utilizador e identifica todos os ingredientes visíveis com porções estimadas e valores nutricionais aproximados (calorias, proteína, hidratos de carbono e gordura em gramas). Se a imagem não contiver comida, devolve uma lista vazia e explica educadamente em ai_question.",
         prompt:
           "Identifica todos os ingredientes neste prato em português europeu. Em ai_question pergunta de forma simpática ao utilizador se os ingredientes identificados estão corretos ou se falta algum.",
         imageDataUrl: data.imageDataUrl,
-        toolName: "registar_analise_prato",
         schema: {
           type: "object",
           required: ["meal_name", "ai_question", "notes", "ingredients"],
@@ -229,7 +232,7 @@ export const analyzeMealPhoto = createServerFn({ method: "POST" })
       return { result: parsed, error: null };
     } catch (error) {
       console.error("[analyzeMealPhoto]", error);
-      return { result: null, error: mapGatewayErrorMessage(error) };
+      return { result: null, error: mapGeminiErrorMessage(error) };
     }
   });
 
@@ -251,7 +254,7 @@ const saveScannedMealSchema = z.object({
 
 export const saveScannedMeal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => saveScannedMealSchema.parse(data))
+  .validator((data) => saveScannedMealSchema.parse(data))
   .handler(async ({ data, context }): Promise<ScannedMealDTO> => {
     const { supabase, userId } = context;
     const { data: row, error } = await supabase
@@ -345,7 +348,7 @@ const saveMealPlanSchema = z.object({
 
 export const saveMealPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => saveMealPlanSchema.parse(data))
+  .validator((data) => saveMealPlanSchema.parse(data))
   .handler(async ({ data, context }): Promise<MealPlanDTO> => {
     const { supabase, userId } = context;
     const { data: row, error } = await supabase
@@ -379,7 +382,7 @@ export const saveMealPlan = createServerFn({ method: "POST" })
 
 export const deleteMealPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => z.object({ id: z.string().uuid() }).parse(data))
+  .validator((data) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { error } = await supabase

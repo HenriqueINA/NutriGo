@@ -41,12 +41,12 @@ export const Route = createFileRoute("/_authenticated/scanner")({
   loader: ({ context }) => context.queryClient.ensureQueryData(scannedMealsQueryOptions),
   head: () => ({
     meta: [
-      { title: "Escanear Prato — NutriGo" },
+      { title: "NutriGo" },
       {
         name: "description",
         content: "Aponte a câmara para o seu prato e identifique os ingredientes com IA.",
       },
-      { property: "og:title", content: "Escanear Prato — NutriGo" },
+      { property: "og:title", content: "NutriGo" },
       {
         property: "og:description",
         content: "Aponte a câmara para o seu prato e identifique os ingredientes com IA.",

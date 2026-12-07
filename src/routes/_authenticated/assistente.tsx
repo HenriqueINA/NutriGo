@@ -28,13 +28,13 @@ import {
 export const Route = createFileRoute("/_authenticated/assistente")({
   head: () => ({
     meta: [
-      { title: "Assistente de Nutrição IA — NutriGo" },
+      { title: "NutriGo" },
       {
         name: "description",
         content:
           "Converse com a IA da NutriGo para pedir planos para emagrecer, ganhar peso ou tirar dúvidas sobre alimentação.",
       },
-      { property: "og:title", content: "Assistente de Nutrição IA — NutriGo" },
+      { property: "og:title", content: "NutriGo" },
       {
         property: "og:description",
         content: "Crie planos alimentares personalizados com IA e guarde-os na sua conta.",

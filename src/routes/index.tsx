@@ -9,13 +9,13 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "NutriGo — Escaneie o seu prato e crie planos com IA" },
+      { title: "NutriGo" },
       {
         name: "description",
         content:
           "Fotografe a sua refeição para identificar ingredientes com IA, peça planos para emagrecer ou ganhar peso e guarde tudo na NutriGo.",
       },
-      { property: "og:title", content: "NutriGo — Escaneie o seu prato e crie planos com IA" },
+      { property: "og:title", content: "NutriGo" },
       {
         property: "og:description",
         content:

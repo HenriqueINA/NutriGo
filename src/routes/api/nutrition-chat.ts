@@ -83,14 +83,24 @@ export const Route = createFileRoute("/api/nutrition-chat")({
 
         const encoder = new TextEncoder();
 
+        const streamAbort = new AbortController();
+        let cancelled = false;
+        const onRequestAbort = () => {
+          cancelled = true;
+          streamAbort.abort();
+        };
+        request.signal.addEventListener("abort", onRequestAbort, { once: true });
+
         const sseStream = new ReadableStream<Uint8Array>({
           async start(controller) {
             const sendEvent = (payload: Record<string, unknown>) => {
-              controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+              if (!cancelled) {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+              }
             };
 
             try {
-              const { streamChat } = await import("@/lib/anthropic.server");
+              const { streamChat } = await import("@/lib/gemini.server");
               const system = [
                 "És o assistente de nutrição da NutriGo. Respondes sempre em português europeu (PT-PT), de forma calorosa, prática e baseada em boas práticas nutricionais.",
                 "Ajudas o utilizador com dúvidas sobre alimentos, combinações equilibradas, receitas rápidas e criação de planos alimentares personalizados (para emagrecer, engordar/ganhar massa ou manter peso).",
@@ -98,20 +108,40 @@ export const Route = createFileRoute("/api/nutrition-chat")({
                 `Contexto do utilizador: ${profileContext}`,
               ].join("\n");
 
-              for await (const text of streamChat({ system, messages: parsedBody.messages })) {
+              for await (const text of streamChat({
+                system,
+                messages: parsedBody.messages,
+                signal: streamAbort.signal,
+              })) {
                 if (text) sendEvent({ type: "delta", text });
               }
               sendEvent({ type: "done" });
             } catch (error) {
-              console.error("[nutrition-chat]", error);
+              if (cancelled || request.signal.aborted || streamAbort.signal.aborted) return;
+              const status =
+                error instanceof Error &&
+                error.name === "GeminiError" &&
+                "status" in error &&
+                typeof error.status === "number"
+                  ? error.status
+                  : 0;
+              if (status !== 429 && status !== 503) {
+                console.error("[nutrition-chat]", error);
+              }
               const message =
-                error instanceof Error && error.name === "AnthropicError" && (error as { status?: number }).status === 429
+                status === 429 || status === 503
                   ? "O assistente está momentaneamente ocupado. Tente novamente dentro de segundos."
                   : "Não foi possível obter resposta do assistente agora. Tente novamente.";
               sendEvent({ type: "error", message });
             } finally {
-              controller.close();
+              request.signal.removeEventListener("abort", onRequestAbort);
+              if (!cancelled) controller.close();
             }
+          },
+          cancel() {
+            cancelled = true;
+            streamAbort.abort();
+            request.signal.removeEventListener("abort", onRequestAbort);
           },
         });
 
