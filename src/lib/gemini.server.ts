@@ -2,7 +2,15 @@
 // Importar sempre com `await import("@/lib/gemini.server")` dentro de handlers.
 
 const API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-export const GEMINI_MODEL = process.env["GEMINI_MODEL"] ?? "gemini-3.5-flash-lite";
+const MODELS = (
+  process.env["GEMINI_MODELS"] ??
+  process.env["GEMINI_MODEL"] ??
+  "gemini-3.8-flash,gemini-3.1-flash-lite,gemini-flash-latest"
+)
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
+export const GEMINI_MODEL = MODELS[0] ?? "gemini-3.8-flash";
 
 export class GeminiError extends Error {
   status: number;
@@ -23,9 +31,9 @@ async function post(
   action: "generateContent" | "streamGenerateContent?alt=sse",
   body: Record<string, unknown>,
   signal?: AbortSignal,
+  model = GEMINI_MODEL,
 ): Promise<Response> {
-  const response = await fetch(`${API_URL}/${GEMINI_MODEL}:${action}`, {
-    method: "POST",
+  const response = await fetch(`${API_URL}/${model}:${action}`, {    method: "POST",
     headers: requestHeaders(),
     body: JSON.stringify(body),
     ...(signal ? { signal } : {}),
@@ -144,7 +152,12 @@ export async function* streamChat(opts: {
   while (true) {
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
-      const response = await post("streamGenerateContent?alt=sse", body, opts.signal);
+      const response = await post(
+        "streamGenerateContent?alt=sse",
+        body,
+        opts.signal,
+        MODELS[retries % MODELS.length],
+      );
       if (!response.body) throw new Error("Resposta sem corpo.");
 
       reader = response.body.getReader();

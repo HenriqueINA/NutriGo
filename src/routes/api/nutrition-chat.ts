@@ -125,14 +125,9 @@ export const Route = createFileRoute("/api/nutrition-chat")({
                 typeof error.status === "number"
                   ? error.status
                   : 0;
-              if (status !== 429 && status !== 503) {
                 console.error("[nutrition-chat]", error);
-              }
-              const message =
-                status === 429 || status === 503
-                  ? "O assistente está momentaneamente ocupado. Tente novamente dentro de segundos."
-                  : "Não foi possível obter resposta do assistente agora. Tente novamente.";
-              sendEvent({ type: "error", message });
+                
+              sendEvent({ type: "error" });
             } finally {
               request.signal.removeEventListener("abort", onRequestAbort);
               if (!cancelled) controller.close();
