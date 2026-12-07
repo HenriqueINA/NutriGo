@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
-import { GatewayError, streamResponse } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -91,30 +90,22 @@ export const Route = createFileRoute("/api/nutrition-chat")({
             };
 
             try {
-              const aiStream = await streamResponse({
-                model: "openai/gpt-6-astra",
-                instructions: [
-                  "És o assistente de nutrição da NutriGo. Respondes sempre em português europeu (PT-PT), de forma calorosa, prática e baseada em boas práticas nutricionais.",
-                  "Ajudas o utilizador com dúvidas sobre alimentos, combinações equilibradas, receitas rápidas e criação de planos alimentares personalizados (para emagrecer, engordar/ganhar massa ou manter peso).",
-                  "Quando o utilizador pedir um plano alimentar, estrutura-o claramente com um título em Markdown (# Título do Plano), indica o objetivo e as calorias diárias aproximadas (ex: ~2100 kcal), e divide por refeições (Pequeno-almoço, Lanche da manhã, Almoço, Lanche da tarde, Jantar) com sugestões simples e acessíveis em Portugal.",
-                  `Contexto do utilizador: ${profileContext}`,
-                ].join("\n"),
-                input: parsedBody.messages.map((msg) => ({
-                  role: msg.role,
-                  content: msg.content,
-                })),
-              });
+              const { streamChat } = await import("@/lib/anthropic.server");
+              const system = [
+                "És o assistente de nutrição da NutriGo. Respondes sempre em português europeu (PT-PT), de forma calorosa, prática e baseada em boas práticas nutricionais.",
+                "Ajudas o utilizador com dúvidas sobre alimentos, combinações equilibradas, receitas rápidas e criação de planos alimentares personalizados (para emagrecer, engordar/ganhar massa ou manter peso).",
+                "Quando o utilizador pedir um plano alimentar, estrutura-o claramente com um título em Markdown (# Título do Plano), indica o objetivo e as calorias diárias aproximadas (ex: ~2100 kcal), e divide por refeições (Pequeno-almoço, Lanche da manhã, Almoço, Lanche da tarde, Jantar) com sugestões simples e acessíveis em Portugal.",
+                `Contexto do utilizador: ${profileContext}`,
+              ].join("\n");
 
-              for await (const event of aiStream) {
-                if (event.type === "response.output_text.delta") {
-                  sendEvent({ type: "delta", text: event.delta });
-                }
+              for await (const text of streamChat({ system, messages: parsedBody.messages })) {
+                if (text) sendEvent({ type: "delta", text });
               }
               sendEvent({ type: "done" });
             } catch (error) {
               console.error("[nutrition-chat]", error);
               const message =
-                error instanceof GatewayError && error.httpStatus === 429
+                error instanceof Error && error.name === "AnthropicError" && (error as { status?: number }).status === 429
                   ? "O assistente está momentaneamente ocupado. Tente novamente dentro de segundos."
                   : "Não foi possível obter resposta do assistente agora. Tente novamente.";
               sendEvent({ type: "error", message });

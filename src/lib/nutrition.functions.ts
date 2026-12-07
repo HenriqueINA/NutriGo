@@ -1,5 +1,6 @@
+nutrition.functions.ts
+
 import { createServerFn } from "@tanstack/react-start";
-import { GatewayError, streamResponse } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Json, TablesUpdate } from "@/integrations/supabase/types";
@@ -49,12 +50,16 @@ export interface ScannedMealDTO {
   created_at: string;
 }
 
+function isAnthropicError(error: unknown): error is { status: number } {
+  return error instanceof Error && error.name === "AnthropicError";
+}
+
 function mapGatewayErrorMessage(error: unknown): string {
-  if (error instanceof GatewayError) {
-    if (error.httpStatus === 402) {
+  if (isAnthropicError(error)) {
+    if (error.status === 402) {
       return "Créditos de IA esgotados. Tente novamente depois de reforçar o saldo.";
     }
-    if (error.httpStatus === 429) {
+    if (error.status === 429) {
       return "O serviço de IA está momentaneamente ocupado. Aguarde alguns segundos e tente de novo.";
     }
     return "Não foi possível completar a análise com IA neste momento. Tente novamente.";
@@ -188,54 +193,33 @@ export const analyzeMealPhoto = createServerFn({ method: "POST" })
   .inputValidator((data) => analyzePhotoSchema.parse(data))
   .handler(async ({ data }): Promise<{ result: MealAnalysisResult | null; error: string | null }> => {
     try {
-      const stream = await streamResponse({
-        model: "openai/gpt-6-astra",
-        instructions:
+      const { analyzeImageStructured } = await import("@/lib/anthropic.server");
+      const raw = await analyzeImageStructured({
+        system:
           "És um nutricionista experiente que escreve sempre em português europeu (PT-PT). Analisa a fotografia do prato enviada pelo utilizador e identifica todos os ingredientes visíveis com porções estimadas e valores nutricionais aproximados (calorias, proteína, hidratos de carbono e gordura em gramas). Se a imagem não contiver comida, devolve uma lista vazia e explica educadamente em ai_question.",
-        input: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "input_text",
-                text: "Identifica todos os ingredientes neste prato em português europeu. Em ai_question pergunta de forma simpática ao utilizador se os ingredientes identificados estão corretos ou se falta algum.",
-              },
-              {
-                type: "input_image",
-                image_url: data.imageDataUrl,
-                detail: "auto",
-              },
-            ],
-          },
-        ],
-        text: {
-          format: {
-            type: "json_schema",
-            name: "meal_ingredients_analysis",
-            strict: true,
-            schema: {
-              type: "object",
-              additionalProperties: false,
-              required: ["meal_name", "ai_question", "notes", "ingredients"],
-              properties: {
-                meal_name: { type: "string" },
-                ai_question: { type: "string" },
-                notes: { type: "string" },
-                ingredients: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    additionalProperties: false,
-                    required: ["name", "portion", "calories", "protein_g", "carbs_g", "fat_g"],
-                    properties: {
-                      name: { type: "string" },
-                      portion: { type: "string" },
-                      calories: { type: "number" },
-                      protein_g: { type: "number" },
-                      carbs_g: { type: "number" },
-                      fat_g: { type: "number" },
-                    },
-                  },
+        prompt:
+          "Identifica todos os ingredientes neste prato em português europeu. Em ai_question pergunta de forma simpática ao utilizador se os ingredientes identificados estão corretos ou se falta algum.",
+        imageDataUrl: data.imageDataUrl,
+        toolName: "registar_analise_prato",
+        schema: {
+          type: "object",
+          required: ["meal_name", "ai_question", "notes", "ingredients"],
+          properties: {
+            meal_name: { type: "string" },
+            ai_question: { type: "string" },
+            notes: { type: "string" },
+            ingredients: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["name", "portion", "calories", "protein_g", "carbs_g", "fat_g"],
+                properties: {
+                  name: { type: "string" },
+                  portion: { type: "string" },
+                  calories: { type: "number" },
+                  protein_g: { type: "number" },
+                  carbs_g: { type: "number" },
+                  fat_g: { type: "number" },
                 },
               },
             },
@@ -243,14 +227,7 @@ export const analyzeMealPhoto = createServerFn({ method: "POST" })
         },
       });
 
-      let rawText = "";
-      for await (const event of stream) {
-        if (event.type === "response.output_text.delta") {
-          rawText += event.delta;
-        }
-      }
-
-      const parsed = mealAnalysisOutputSchema.parse(JSON.parse(rawText));
+      const parsed = mealAnalysisOutputSchema.parse(raw);
       return { result: parsed, error: null };
     } catch (error) {
       console.error("[analyzeMealPhoto]", error);
