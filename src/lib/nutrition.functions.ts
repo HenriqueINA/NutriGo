@@ -51,7 +51,7 @@ export interface ScannedMealDTO {
 function isGeminiError(error: unknown): error is Error & { status: number } {
   return (
     error instanceof Error &&
-    error.name === "GeminiError" &&
+    (error.name === "GrokError" || error.name === "GeminiError") &&
     "status" in error &&
     typeof error.status === "number"
   );
@@ -59,7 +59,7 @@ function isGeminiError(error: unknown): error is Error & { status: number } {
 
 function mapGeminiErrorMessage(error: unknown): string {
   if (isGeminiError(error)) {
-    if (error.status === 429) {
+    if (error.status === 429 || error.status === 503) {
       return "O serviço de IA está momentaneamente ocupado. Aguarde alguns segundos e tente de novo.";
     }
     return "Não foi possível completar a análise com IA neste momento. Tente novamente.";
@@ -195,7 +195,7 @@ export const analyzeMealPhoto = createServerFn({ method: "POST" })
   .validator((data) => analyzePhotoSchema.parse(data))
   .handler(async ({ data }): Promise<MealAnalysisResponse> => {
     try {
-      const { analyzeImageStructured } = await import("@/lib/gemini.server");
+      const { analyzeImageStructured } = await import("@/lib/grok.server");
       const raw = await analyzeImageStructured({
         system:
           "És um nutricionista experiente que escreve sempre em português europeu (PT-PT). Analisa a fotografia do prato enviada pelo utilizador e identifica todos os ingredientes visíveis com porções estimadas e valores nutricionais aproximados (calorias, proteína, hidratos de carbono e gordura em gramas). Se a imagem não contiver comida, devolve uma lista vazia e explica educadamente em ai_question.",
