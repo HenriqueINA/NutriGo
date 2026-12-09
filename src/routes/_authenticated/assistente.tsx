@@ -2,12 +2,30 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BookmarkPlus, Check, Loader2, Send, Sparkles, Square, Trash2 } from "lucide-react";
+import {
+  BookmarkPlus,
+  Check,
+  Loader2,
+  MessagesSquare,
+  Plus,
+  Send,
+  Sparkles,
+  Square,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -19,9 +37,11 @@ import {
 import { FormattedPlanText } from "@/components/FormattedPlanText";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  clearAssistantMessages,
+  deleteAssistantConversation,
+  listAssistantConversations,
   listAssistantMessages,
   saveMealPlan,
+  type AssistantConversationDTO,
 } from "@/lib/nutrition.functions";
 import {
   extractPlanMetadata,
@@ -74,9 +94,14 @@ const GOAL_OPTIONS: { value: NutritionGoal; label: string }[] = [
 function AssistentePage() {
   const queryClient = useQueryClient();
   const saveMealPlanFn = useServerFn(saveMealPlan);
-  const listHistoryFn = useServerFn(listAssistantMessages);
-  const clearHistoryFn = useServerFn(clearAssistantMessages);
+  const listConversationsFn = useServerFn(listAssistantConversations);
+  const listMessagesFn = useServerFn(listAssistantMessages);
+  const deleteConversationFn = useServerFn(deleteAssistantConversation);
 
+  const [conversations, setConversations] = useState<AssistantConversationDTO[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [loadingConversation, setLoadingConversation] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -88,26 +113,52 @@ function AssistentePage() {
   const [planCaloriesInput, setPlanCaloriesInput] = useState("");
   const [savingPlan, setSavingPlan] = useState(false);
 
+  async function refreshConversations() {
+    try {
+      setConversations(await listConversationsFn());
+    } catch {
+      toast.error("Não foi possível carregar as conversas.");
+    }
+  }
+
   useEffect(() => {
-    let active = true;
-    listHistoryFn()
-      .then((history) => {
-        if (active) setMessages((prev) => (prev.length === 0 ? history : prev));
-      })
-      .catch(() => toast.error("Não foi possível carregar o histórico."));
-    return () => {
-      active = false;
-    };
+    void refreshConversations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleClearHistory() {
-    if (streaming) return;
-    if (!window.confirm("Apagar toda a conversa com o assistente?")) return;
+  async function openConversation(id: string) {
+    setListOpen(false);
+    if (streaming || id === activeId) return;
+    setLoadingConversation(true);
     try {
-      await clearHistoryFn();
-      setMessages([]);
-      toast.success("Conversa apagada.");
+      const history = await listMessagesFn({ data: { conversationId: id } });
+      setMessages(history);
+      setActiveId(id);
+    } catch {
+      toast.error("Não foi possível abrir a conversa.");
+    } finally {
+      setLoadingConversation(false);
+    }
+  }
+
+  function startNewConversation() {
+    setListOpen(false);
+    if (streaming) return;
+    setMessages([]);
+    setActiveId(null);
+    setInput("");
+  }
+
+  async function handleDeleteConversation(id: string) {
+    if (streaming) return;
+    if (!window.confirm("Apagar esta conversa?")) return;
+    try {
+      await deleteConversationFn({ data: { conversationId: id } });
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (id === activeId) {
+        setMessages([]);
+        setActiveId(null);
+      }
     } catch {
       toast.error("Não foi possível apagar a conversa.");
     }
@@ -144,6 +195,7 @@ function AssistentePage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
+          conversationId: activeId,
           messages: (() => {
             const recent = nextHistory.slice(-20);
             const firstUser = recent.findIndex((m) => m.role === "user");
@@ -177,13 +229,21 @@ function AssistentePage() {
           if (!line.startsWith("data:")) continue;
           const jsonStr = line.slice(5).trim();
           if (!jsonStr) continue;
-          const parsed = JSON.parse(jsonStr) as { type: string; text?: string; message?: string };
+          const parsed = JSON.parse(jsonStr) as {
+            type: string;
+            text?: string;
+            message?: string;
+            conversationId?: string | null;
+          };
           if (parsed.type === "delta" && parsed.text) {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId ? { ...m, content: m.content + parsed.text } : m,
               ),
             );
+          } else if (parsed.type === "done" && parsed.conversationId) {
+            setActiveId(parsed.conversationId);
+            void refreshConversations();
           } else if (parsed.type === "error" && parsed.message) {
             toast.error(parsed.message);
           }
@@ -256,9 +316,64 @@ function AssistentePage() {
     }
   }
 
+  const conversationList = (
+    <div className="flex flex-col gap-2">
+      <Button
+        onClick={startNewConversation}
+        disabled={streaming}
+        className="w-full justify-start gap-2"
+      >
+        <Plus className="size-4" />
+        Nova conversa
+      </Button>
+      <p className="px-2 pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        Conversas
+      </p>
+      {conversations.length === 0 ? (
+        <p className="px-2 py-2 text-sm text-muted-foreground">
+          Ainda não tem conversas guardadas.
+        </p>
+      ) : (
+        <ul className="space-y-1">
+          {conversations.map((c) => (
+            <li key={c.id} className="group relative">
+              <button
+                type="button"
+                onClick={() => void openConversation(c.id)}
+                disabled={streaming}
+                className={cn(
+                  "w-full truncate rounded-xl px-3 py-2 pr-9 text-left text-sm transition-colors",
+                  c.id === activeId ? "bg-secondary font-semibold" : "hover:bg-secondary/60",
+                )}
+              >
+                {c.title}
+              </button>
+              <button
+                type="button"
+                aria-label="Apagar conversa"
+                onClick={() => void handleDeleteConversation(c.id)}
+                disabled={streaming}
+                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-lg p-1.5 text-muted-foreground transition hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
   return (
-    <div className="flex min-h-[calc(100vh-9.5rem)] flex-col gap-5 md:min-h-[calc(100vh-5rem)]">
-            <div className="flex items-start justify-between gap-3">
+    <div className="flex min-h-[calc(100vh-9.5rem)] gap-5 md:min-h-[calc(100vh-5rem)]">
+      <aside className="hidden w-64 shrink-0 md:block">
+        <div className="sticky top-8 max-h-[calc(100vh-4rem)] overflow-y-auto rounded-3xl border border-border bg-card p-3 shadow-soft">
+          {conversationList}
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-5">
+      <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-3xl font-bold tracking-tight">Assistente de Nutrição</h1>
           <p className="text-sm text-muted-foreground">
@@ -266,20 +381,22 @@ function AssistentePage() {
             e guarde os planos na sua conta.
           </p>
         </div>
-        {messages.length > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void handleClearHistory()}
-            disabled={streaming}
-          >
-            <Trash2 className="size-3.5" />
-            Nova conversa
-          </Button>
-        )}
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0 md:hidden"
+          onClick={() => setListOpen(true)}
+        >
+          <MessagesSquare className="size-3.5" />
+          Conversas
+        </Button>
       </div>
       <div className="flex flex-1 flex-col gap-4 rounded-3xl border border-border bg-card p-4 shadow-soft sm:p-6">
-        {messages.length === 0 ? (
+        {loadingConversation ? (
+          <div className="my-auto flex justify-center py-10">
+            <Loader2 className="size-6 animate-spin text-primary" />
+          </div>
+        ) : messages.length === 0 ? (
           <div className="my-auto flex flex-col items-center py-8 text-center">
             <div className="mb-4 flex size-14 items-center justify-center rounded-3xl bg-secondary text-primary">
               <Sparkles className="size-7" />
@@ -385,6 +502,20 @@ function AssistentePage() {
           )}
         </form>
       </div>
+
+      </div>
+
+      <Sheet open={listOpen} onOpenChange={setListOpen}>
+        <SheetContent side="left" className="w-72 overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Conversas</SheetTitle>
+            <SheetDescription className="sr-only">
+              Lista das suas conversas com o assistente
+            </SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">{conversationList}</div>
+        </SheetContent>
+      </Sheet>
 
       <Dialog open={draftPlan !== null} onOpenChange={(open) => !open && setDraftPlan(null)}>
         <DialogContent className="sm:max-w-lg">

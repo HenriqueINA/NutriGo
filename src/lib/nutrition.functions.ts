@@ -401,20 +401,45 @@ export interface AssistantMessageDTO {
   content: string;
 }
 
-export const listAssistantMessages = createServerFn({ method: "GET" })
+export interface AssistantConversationDTO {
+  id: string;
+  title: string;
+  updated_at: string;
+}
+
+const conversationIdSchema = z.object({ conversationId: z.string().uuid() });
+
+export const listAssistantConversations = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<AssistantMessageDTO[]> => {
+  .handler(async ({ context }): Promise<AssistantConversationDTO[]> => {
     const { supabase, userId } = context;
     const { data, error } = await supabase
+      .from("assistant_conversations")
+      .select("id, title, updated_at")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(100);
+
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+
+export const listAssistantMessages = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => conversationIdSchema.parse(data))
+  .handler(async ({ data, context }): Promise<AssistantMessageDTO[]> => {
+    const { supabase, userId } = context;
+    const { data: rows, error } = await supabase
       .from("assistant_messages")
       .select("id, role, content")
       .eq("user_id", userId)
+      .eq("conversation_id", data.conversationId)
       .order("id", { ascending: false })
       .limit(60);
 
     if (error) throw new Error(error.message);
 
-    return (data ?? [])
+    return (rows ?? [])
       .reverse()
       .map((row) => ({
         id: `db-${row.id}`,
@@ -423,11 +448,16 @@ export const listAssistantMessages = createServerFn({ method: "GET" })
       }));
   });
 
-export const clearAssistantMessages = createServerFn({ method: "POST" })
+export const deleteAssistantConversation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ ok: true }> => {
+  .inputValidator((data) => conversationIdSchema.parse(data))
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
     const { supabase, userId } = context;
-    const { error } = await supabase.from("assistant_messages").delete().eq("user_id", userId);
+    const { error } = await supabase
+      .from("assistant_conversations")
+      .delete()
+      .eq("id", data.conversationId)
+      .eq("user_id", userId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

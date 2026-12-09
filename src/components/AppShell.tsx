@@ -85,7 +85,12 @@ export function AppShell({ username, children }: AppShellProps) {
           </Link>
         </header>
 
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-5 pb-28 md:px-8 md:py-8">
+        <main
+          className={cn(
+            "mx-auto w-full flex-1 px-4 pt-5 pb-28 md:px-8 md:py-8",
+            pathname === "/assistente" ? "max-w-6xl" : "max-w-4xl",
+          )}
+        >
           {children}
         </main>
 

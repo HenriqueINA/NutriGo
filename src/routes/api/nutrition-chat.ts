@@ -13,6 +13,7 @@ const chatRequestSchema = z.object({
     )
     .min(1)
     .max(30),
+  conversationId: z.string().uuid().nullish(),
 });
 
 function createAuthedClient(token: string) {
@@ -108,7 +109,7 @@ export const Route = createFileRoute("/api/nutrition-chat")({
                 `Contexto do utilizador: ${profileContext}`,
               ].join("\n");
 
-                            let fullText = "";
+              let fullText = "";
               for await (const text of streamChat({
                 system,
                 messages: parsedBody.messages,
@@ -120,17 +121,67 @@ export const Route = createFileRoute("/api/nutrition-chat")({
                 }
               }
 
+              let conversationId: string | null = parsedBody.conversationId ?? null;
+              let newTitle: string | null = null;
               const lastUser = parsedBody.messages[parsedBody.messages.length - 1];
+
               if (fullText.trim() && lastUser?.role === "user") {
-                const { error: saveError } = await supabase.from("assistant_messages").insert([
-                  { user_id: userId, role: "user", content: lastUser.content },
-                  { user_id: userId, role: "assistant", content: fullText },
-                ]);
-                if (saveError) {
-                  console.error("[nutrition-chat] histórico:", saveError.message);
+                if (conversationId) {
+                  const { data: existing } = await supabase
+                    .from("assistant_conversations")
+                    .select("id")
+                    .eq("id", conversationId)
+                    .eq("user_id", userId)
+                    .maybeSingle();
+                  if (!existing) conversationId = null;
+                }
+
+                if (!conversationId) {
+                  newTitle = lastUser.content.replace(/\s+/g, " ").trim().slice(0, 60) || "Nova conversa";
+                  const { data: created, error: createError } = await supabase
+                    .from("assistant_conversations")
+                    .insert({ user_id: userId, title: newTitle })
+                    .select("id")
+                    .single();
+                  if (createError || !created) {
+                    console.error("[nutrition-chat] criar conversa:", createError?.message);
+                  } else {
+                    conversationId = created.id;
+                  }
+                }
+
+                if (conversationId) {
+                  const { error: saveError } = await supabase.from("assistant_messages").insert([
+                    {
+                      user_id: userId,
+                      conversation_id: conversationId,
+                      role: "user",
+                      content: lastUser.content,
+                    },
+                    {
+                      user_id: userId,
+                      conversation_id: conversationId,
+                      role: "assistant",
+                      content: fullText,
+                    },
+                  ]);
+                  if (saveError) {
+                    console.error("[nutrition-chat] histórico:", saveError.message);
+                  } else {
+                    await supabase
+                      .from("assistant_conversations")
+                      .update({ updated_at: new Date().toISOString() })
+                      .eq("id", conversationId)
+                      .eq("user_id", userId);
+                  }
                 }
               }
-              sendEvent({ type: "done" });
+
+              sendEvent({
+                type: "done",
+                conversationId,
+                ...(newTitle ? { title: newTitle } : {}),
+              });
             } catch (error) {
               if (cancelled || request.signal.aborted || streamAbort.signal.aborted) return;
               const status =
