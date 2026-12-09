@@ -426,7 +426,7 @@ export const listAssistantConversations = createServerFn({ method: "GET" })
 
 export const listAssistantMessages = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => conversationIdSchema.parse(data))
+  .validator((data) => conversationIdSchema.parse(data))
   .handler(async ({ data, context }): Promise<AssistantMessageDTO[]> => {
     const { supabase, userId } = context;
     const { data: rows, error } = await supabase
@@ -450,7 +450,7 @@ export const listAssistantMessages = createServerFn({ method: "POST" })
 
 export const deleteAssistantConversation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => conversationIdSchema.parse(data))
+  .validator((data) => conversationIdSchema.parse(data))
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
     const { supabase, userId } = context;
     const { error } = await supabase
