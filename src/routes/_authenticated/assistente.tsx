@@ -1,8 +1,8 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BookmarkPlus, Check, Loader2, Send, Sparkles, Square } from "lucide-react";
+import { BookmarkPlus, Check, Loader2, Send, Sparkles, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,11 @@ import {
 } from "@/components/ui/dialog";
 import { FormattedPlanText } from "@/components/FormattedPlanText";
 import { supabase } from "@/integrations/supabase/client";
-import { saveMealPlan } from "@/lib/nutrition.functions";
+import {
+  clearAssistantMessages,
+  listAssistantMessages,
+  saveMealPlan,
+} from "@/lib/nutrition.functions";
 import {
   extractPlanMetadata,
   type ExtractedMealPlan,
@@ -70,6 +74,8 @@ const GOAL_OPTIONS: { value: NutritionGoal; label: string }[] = [
 function AssistentePage() {
   const queryClient = useQueryClient();
   const saveMealPlanFn = useServerFn(saveMealPlan);
+  const listHistoryFn = useServerFn(listAssistantMessages);
+  const clearHistoryFn = useServerFn(clearAssistantMessages);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -81,6 +87,31 @@ function AssistentePage() {
   );
   const [planCaloriesInput, setPlanCaloriesInput] = useState("");
   const [savingPlan, setSavingPlan] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    listHistoryFn()
+      .then((history) => {
+        if (active) setMessages((prev) => (prev.length === 0 ? history : prev));
+      })
+      .catch(() => toast.error("Não foi possível carregar o histórico."));
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleClearHistory() {
+    if (streaming) return;
+    if (!window.confirm("Apagar toda a conversa com o assistente?")) return;
+    try {
+      await clearHistoryFn();
+      setMessages([]);
+      toast.success("Conversa apagada.");
+    } catch {
+      toast.error("Não foi possível apagar a conversa.");
+    }
+  }
 
   async function sendMessage(text: string) {
     const clean = text.trim();
@@ -113,7 +144,12 @@ function AssistentePage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          messages: nextHistory.map(({ role, content }) => ({ role, content })),
+          messages: (() => {
+            const recent = nextHistory.slice(-20);
+            const firstUser = recent.findIndex((m) => m.role === "user");
+            const toSend = firstUser > 0 ? recent.slice(firstUser) : recent;
+            return toSend.map(({ role, content }) => ({ role, content }));
+          })(),
         }),
         signal: controller.signal,
       });
@@ -222,14 +258,26 @@ function AssistentePage() {
 
   return (
     <div className="flex min-h-[calc(100vh-9.5rem)] flex-col gap-5 md:min-h-[calc(100vh-5rem)]">
-      <div className="space-y-1">
-        <h1 className="font-display text-3xl font-bold tracking-tight">Assistente de Nutrição</h1>
-        <p className="text-sm text-muted-foreground">
-          Peça um plano para emagrecer ou engordar, ideias de refeições ou conselhos alimentares — e
-          guarde os planos na sua conta.
-        </p>
+            <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="font-display text-3xl font-bold tracking-tight">Assistente de Nutrição</h1>
+          <p className="text-sm text-muted-foreground">
+            Peça um plano para emagrecer ou engordar, ideias de refeições ou conselhos alimentares —
+            e guarde os planos na sua conta.
+          </p>
+        </div>
+        {messages.length > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleClearHistory()}
+            disabled={streaming}
+          >
+            <Trash2 className="size-3.5" />
+            Nova conversa
+          </Button>
+        )}
       </div>
-
       <div className="flex flex-1 flex-col gap-4 rounded-3xl border border-border bg-card p-4 shadow-soft sm:p-6">
         {messages.length === 0 ? (
           <div className="my-auto flex flex-col items-center py-8 text-center">

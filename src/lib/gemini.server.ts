@@ -144,7 +144,10 @@ export async function* streamChat(opts: {
       role: message.role === "assistant" ? "model" : "user",
       parts: [{ text: message.content }],
     })),
-    generationConfig: { maxOutputTokens: 4096 },
+    generationConfig: {
+      maxOutputTokens: 4096,
+      thinkingConfig: { thinkingLevel: "low" },
+    },
   };
   let retries = 0;
   let yieldedText = false;

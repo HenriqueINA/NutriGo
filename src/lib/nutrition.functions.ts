@@ -394,3 +394,40 @@ export const deleteMealPlan = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { deleted: true };
   });
+
+export interface AssistantMessageDTO {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+}
+
+export const listAssistantMessages = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AssistantMessageDTO[]> => {
+    const { supabase, userId } = context;
+    const { data, error } = await supabase
+      .from("assistant_messages")
+      .select("id, role, content")
+      .eq("user_id", userId)
+      .order("id", { ascending: false })
+      .limit(60);
+
+    if (error) throw new Error(error.message);
+
+    return (data ?? [])
+      .reverse()
+      .map((row) => ({
+        id: `db-${row.id}`,
+        role: row.role === "assistant" ? "assistant" : "user",
+        content: row.content,
+      }));
+  });
+
+export const clearAssistantMessages = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: true }> => {
+    const { supabase, userId } = context;
+    const { error } = await supabase.from("assistant_messages").delete().eq("user_id", userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });

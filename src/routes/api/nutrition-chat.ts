@@ -8,7 +8,7 @@ const chatRequestSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().trim().min(1).max(6000),
+        content: z.string().trim().min(1).max(20000),
       }),
     )
     .min(1)
@@ -108,12 +108,27 @@ export const Route = createFileRoute("/api/nutrition-chat")({
                 `Contexto do utilizador: ${profileContext}`,
               ].join("\n");
 
+                            let fullText = "";
               for await (const text of streamChat({
                 system,
                 messages: parsedBody.messages,
                 signal: streamAbort.signal,
               })) {
-                if (text) sendEvent({ type: "delta", text });
+                if (text) {
+                  fullText += text;
+                  sendEvent({ type: "delta", text });
+                }
+              }
+
+              const lastUser = parsedBody.messages[parsedBody.messages.length - 1];
+              if (fullText.trim() && lastUser?.role === "user") {
+                const { error: saveError } = await supabase.from("assistant_messages").insert([
+                  { user_id: userId, role: "user", content: lastUser.content },
+                  { user_id: userId, role: "assistant", content: fullText },
+                ]);
+                if (saveError) {
+                  console.error("[nutrition-chat] histórico:", saveError.message);
+                }
               }
               sendEvent({ type: "done" });
             } catch (error) {
