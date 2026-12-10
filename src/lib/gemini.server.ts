@@ -112,7 +112,7 @@ export async function analyzeImageStructured(opts: {
   const match = /^data:(image\/(?:jpeg|png|gif|webp));base64,(.+)$/s.exec(opts.imageDataUrl);
   if (!match) throw new Error("Formato de imagem não suportado (use JPEG, PNG, GIF ou WebP).");
 
-  const response = await post("generateContent", {
+  const body = {
     systemInstruction: { parts: [{ text: opts.system }] },
     contents: [
       {
@@ -123,13 +123,31 @@ export async function analyzeImageStructured(opts: {
     generationConfig: {
       responseMimeType: "application/json",
       responseSchema: opts.schema,
+      thinkingConfig: { thinkingLevel: "low" },
     },
-  });
+  };
 
-  const json = (await response.json()) as GeminiResponse;
-  const text = json.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("");
-  if (!text) throw new Error("Resposta da IA sem resultado estruturado.");
-  return JSON.parse(text) as unknown;
+  // Tenta os modelos da lista por ordem; se um estiver sobrecarregado (503), sem quota (429)
+  // ou já não existir (404), passa ao seguinte. No fim volta ao início com pausas maiores.
+  const maxAttempts = MODELS.length + 2;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const response = await post("generateContent", body, undefined, MODELS[attempt % MODELS.length]);
+      const json = (await response.json()) as GeminiResponse;
+      const text = json.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("");
+      if (!text) throw new Error("Resposta da IA sem resultado estruturado.");
+      return JSON.parse(text) as unknown;
+    } catch (error) {
+      lastError = error;
+      const retryable =
+        error instanceof GeminiError &&
+        (error.status === 404 || error.status === 429 || error.status === 503);
+      if (!retryable || attempt === maxAttempts - 1) throw error;
+      if ((error as GeminiError).status !== 404) await waitForRetry(750 * (attempt + 1));
+    }
+  }
+  throw lastError;
 }
 
 /** Conversa em streaming; devolve os fragmentos de texto à medida que chegam. */
