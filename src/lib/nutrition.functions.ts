@@ -59,7 +59,7 @@ function isGeminiError(error: unknown): error is Error & { status: number } {
 
 function mapGeminiErrorMessage(error: unknown): string {
   if (isGeminiError(error)) {
-    if (error.status === 429) {
+    if (error.status === 429 || error.status === 503) {
       return "O serviço de IA está momentaneamente ocupado. Aguarde alguns segundos e tente de novo.";
     }
     return "Não foi possível completar a análise com IA neste momento. Tente novamente.";
