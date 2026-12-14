@@ -90,6 +90,154 @@ export type Database = {
           },
         ]
       }
+      food_analyses: {
+        Row: {
+          ai_image_id: string | null
+          ai_model: string | null
+          ai_provider: string
+          ai_raw: Json
+          confirmed_at: string | null
+          created_at: string
+          id: string
+          meal_name: string
+          notes: string
+          status: string
+          totals: Json | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_image_id?: string | null
+          ai_model?: string | null
+          ai_provider: string
+          ai_raw?: Json
+          confirmed_at?: string | null
+          created_at?: string
+          id?: string
+          meal_name?: string
+          notes?: string
+          status?: string
+          totals?: Json | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          ai_image_id?: string | null
+          ai_model?: string | null
+          ai_provider?: string
+          ai_raw?: Json
+          confirmed_at?: string | null
+          created_at?: string
+          id?: string
+          meal_name?: string
+          notes?: string
+          status?: string
+          totals?: Json | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "food_analyses_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      food_analysis_ingredients: {
+        Row: {
+          analysis_id: string
+          confidence: number | null
+          created_at: string
+          edited: boolean
+          fdc_description: string | null
+          fdc_id: number | null
+          grams: number
+          grams_source: string
+          id: string
+          initial_grams: number | null
+          initial_name: string | null
+          name: string
+          name_en: string | null
+          nutrients: Json | null
+          origin: string
+          per_100g: Json | null
+          position: number
+          preparation: string
+          removed: boolean
+          updated_at: string
+          user_id: string
+          visibility: string
+        }
+        ComputedFields: never
+        Insert: {
+          analysis_id: string
+          confidence?: number | null
+          created_at?: string
+          edited?: boolean
+          fdc_description?: string | null
+          fdc_id?: number | null
+          grams: number
+          grams_source?: string
+          id?: string
+          initial_grams?: number | null
+          initial_name?: string | null
+          name: string
+          name_en?: string | null
+          nutrients?: Json | null
+          origin?: string
+          per_100g?: Json | null
+          position?: number
+          preparation?: string
+          removed?: boolean
+          updated_at?: string
+          user_id: string
+          visibility?: string
+        }
+        Update: {
+          analysis_id?: string
+          confidence?: number | null
+          created_at?: string
+          edited?: boolean
+          fdc_description?: string | null
+          fdc_id?: number | null
+          grams?: number
+          grams_source?: string
+          id?: string
+          initial_grams?: number | null
+          initial_name?: string | null
+          name?: string
+          name_en?: string | null
+          nutrients?: Json | null
+          origin?: string
+          per_100g?: Json | null
+          position?: number
+          preparation?: string
+          removed?: boolean
+          updated_at?: string
+          user_id?: string
+          visibility?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "food_analysis_ingredients_analysis_id_fkey"
+            columns: ["analysis_id"]
+            isOneToOne: false
+            referencedRelation: "food_analyses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "food_analysis_ingredients_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       meal_plans: {
         Row: {
           content: string
